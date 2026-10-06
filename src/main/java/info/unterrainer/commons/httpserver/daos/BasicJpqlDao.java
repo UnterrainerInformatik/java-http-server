@@ -66,7 +66,7 @@ public class BasicJpqlDao<P extends BasicJpa> implements CoreDaoProvider<P, Enti
 		} else {
 			entity.setId(e.getId());
 			entity.setCreatedOn(e.getCreatedOn());
-			e = coreDao.update(em, entity, readTenantIds);
+			e = coreDao.update(em, entity, writeTenantIds);
 			wasUpdated = true;
 		}
 		return UpsertResult.<P>builder().wasInserted(wasInserted).wasUpdated(wasUpdated).jpa(e).build();

@@ -78,6 +78,7 @@ public class JpqlCoreDao<P extends BasicJpa> implements CoreDao<P, EntityManager
 
 	@Override
 	public void delete(final EntityManager em, final Long id, final Set<Long> tenantIds) {
+		requireTenantIdsForWrite(tenantIds);
 		if (!isAllowed(em, id, tenantIds))
 			return;
 
@@ -110,7 +111,13 @@ public class JpqlCoreDao<P extends BasicJpa> implements CoreDao<P, EntityManager
 	}
 
 	@Override
+	public boolean isWritable(final EntityManager em, final Long id, final Set<Long> tenantIds) {
+		return isAllowed(em, id, tenantIds);
+	}
+
+	@Override
 	public P update(final EntityManager em, final P entity, final Set<Long> tenantIds) {
+		requireTenantIdsForWrite(tenantIds);
 		if (!isAllowed(em, entity.getId(), tenantIds))
 			throw new ForbiddenException();
 		LocalDateTime time = DateUtils.nowUtc();
@@ -209,6 +216,18 @@ public class JpqlCoreDao<P extends BasicJpa> implements CoreDao<P, EntityManager
 		query.setFirstResult(o);
 		query.setMaxResults(s);
 		return query.getResultList();
+	}
+
+	/**
+	 * A write on a tenant-scoped table without any tenant-set is a programming
+	 * error: the permission-check would match nothing and the write would silently
+	 * do nothing. Fail loudly instead.
+	 */
+	private void requireTenantIdsForWrite(final Set<Long> tenantIds) {
+		if (hasTenantData() && tenantIds == null)
+			throw new IllegalStateException(String.format(
+					"No write-tenants set for a write on the tenant-scoped [%s]. Set them with writeTenant(...) or tenant(ctx).",
+					type.getSimpleName()));
 	}
 
 	private boolean isAllowed(final EntityManager em, final Long id, final Set<Long> tenantIds) {

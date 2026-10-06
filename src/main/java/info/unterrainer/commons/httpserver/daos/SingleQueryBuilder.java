@@ -54,10 +54,13 @@ public class SingleQueryBuilder<P extends BasicJpa, T>
 
 	/**
 	 * Delete the selected entity.
+	 * <p>
+	 * The permission-check uses the write-tenants. On a tenant-scoped table they
+	 * have to be set, or an {@link IllegalStateException} is thrown.
 	 */
 	public void delete() {
 		withEntityManager(em -> {
-			dao.coreDao.delete(em, id, readTenantIds);
+			dao.coreDao.delete(em, id, writeTenantIds);
 			return null;
 		});
 	}

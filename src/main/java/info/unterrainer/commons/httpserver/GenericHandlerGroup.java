@@ -14,6 +14,8 @@ import info.unterrainer.commons.httpserver.enums.Attribute;
 import info.unterrainer.commons.httpserver.enums.Endpoint;
 import info.unterrainer.commons.httpserver.enums.QueryField;
 import info.unterrainer.commons.httpserver.exceptions.BadRequestException;
+import info.unterrainer.commons.httpserver.exceptions.ForbiddenException;
+import info.unterrainer.commons.httpserver.exceptions.NotFoundException;
 import info.unterrainer.commons.httpserver.extensions.AsyncExtensionContext;
 import info.unterrainer.commons.httpserver.extensions.AsyncExtensionContextBaseMapper;
 import info.unterrainer.commons.httpserver.extensions.AsyncExtensionContextMapper;
@@ -194,7 +196,7 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			mappedJpa = extensions.runPreModify(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(),
 					jpa.getId(), json, jpa, mappedJpa, executorService);
 
-			P persistedJpa = dao.update(transaction.getManager(), mappedJpa, hu.getReadTenantIdsFrom(ctx));
+			P persistedJpa = dao.update(transaction.getManager(), mappedJpa, writeTenantIdsOf(ctx));
 
 			J r = objectMapper.map(jsonType, persistedJpa);
 			r = extensions.runPostModify(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), jpa.getId(),
@@ -213,16 +215,32 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 		ctx.attribute(Attribute.RESPONSE_OBJECT, null);
 		Long id = hu.checkAndGetId(ctx);
 		DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
+		try {
+			P jpa = dao.getById(transaction.getManager(), id, hu.getReadTenantIdsFrom(ctx));
+			if (jpa == null)
+				throw new NotFoundException();
+			Set<Long> writeTenantIds = writeTenantIdsOf(ctx);
+			if (!dao.isWritable(transaction.getManager(), id, writeTenantIds))
+				throw new ForbiddenException();
 
-		Set<Long> tenants = hu.getReadTenantIdsFrom(ctx);
-		P jpa = dao.getById(transaction.getManager(), id, tenants);
-		id = extensions.runPreDelete(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), id, jpa,
-				executorService);
-		dao.delete(transaction.getManager(), id, hu.getReadTenantIdsFrom(ctx));
-		ctx.status(204);
-		extensions.runPostDelete(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), id, jpa,
-				executorService);
+			id = extensions.runPreDelete(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), id, jpa,
+					executorService);
+			dao.delete(transaction.getManager(), id, writeTenantIds);
+			ctx.status(204);
+			extensions.runPostDelete(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), id, jpa,
+					executorService);
+		} finally {
+			transaction.end();
+		}
+	}
 
-		transaction.end();
+	/**
+	 * The write-tenants of the caller. A caller without any is treated like one
+	 * with an empty set, so a tenant-scoped record answers 403 instead of failing
+	 * the request with the DAO's missing-tenant check.
+	 */
+	private Set<Long> writeTenantIdsOf(final Context ctx) {
+		Set<Long> r = hu.getWriteTenantIdsFrom(ctx);
+		return r == null ? Set.of() : r;
 	}
 }

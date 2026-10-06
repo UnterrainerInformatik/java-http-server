@@ -35,12 +35,16 @@ public class JpaListQuery<P extends BasicJpa> extends ListQuery<P, P> {
 	 * As this will NOT result in a real SQL delete-query, and it doesn't really
 	 * care about your SELECT or ORDER BY clauses as well as your locking (is always
 	 * a write-lock).
+	 * <p>
+	 * The selection uses the read-tenants, the delete itself the write-tenants. On
+	 * a tenant-scoped table the write-tenants have to be set, or an
+	 * {@link IllegalStateException} is thrown.
 	 */
 	public void delete() {
 		withEntityManager(em -> {
 			List<P> list = builder.getDao().getList(em, builder.getTypedQuery(em), 0, Long.MAX_VALUE);
 			for (P jpa : list)
-				builder.getDao().coreDao.delete(em, jpa.getId(), builder.getReadTenantIds());
+				builder.getDao().coreDao.delete(em, jpa.getId(), builder.getWriteTenantIds());
 			return null;
 		});
 	}

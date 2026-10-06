@@ -1,11 +1,10 @@
 package info.unterrainer.commons.httpserver.daos;
 
-import java.time.LocalDateTime;
 import java.util.function.Function;
 
 import jakarta.persistence.EntityManager;
 
-import info.unterrainer.commons.jreutils.DateUtils;
+import info.unterrainer.commons.httpserver.exceptions.ForbiddenException;
 import info.unterrainer.commons.rdbutils.Transactions;
 import info.unterrainer.commons.rdbutils.entities.BasicJpa;
 import lombok.Getter;
@@ -27,14 +26,14 @@ public class UpdateQueryBuilder<P extends BasicJpa>
 
 	/**
 	 * Update the given entity.
+	 * <p>
+	 * The permission-check uses the write-tenants. On a tenant-scoped table they
+	 * have to be set, or an {@link IllegalStateException} is thrown. An entity
+	 * that isn't writable for them results in a {@link ForbiddenException}.
 	 *
 	 * @return the entity after the update
 	 */
 	public P execute() {
-		return withEntityManager(em -> {
-			LocalDateTime time = DateUtils.nowUtc();
-			entity.setEditedOn(time);
-			return em.merge(entity);
-		});
+		return withEntityManager(em -> dao.coreDao.update(em, entity, writeTenantIds));
 	}
 }

@@ -20,5 +20,11 @@ public interface CoreDao<P extends BasicJpa, E> {
 
 	void delete(E manager, Long id, final Set<Long> tenantIds);
 
+	/**
+	 * Tells if the given tenant-set grants access to the entity with the given ID.
+	 * Pass the write-tenants to find out if a modification is allowed.
+	 */
+	boolean isWritable(E manager, Long id, final Set<Long> tenantIds);
+
 	P update(E manager, P mappedJpa, final Set<Long> tenantIds);
 }
