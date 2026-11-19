@@ -171,10 +171,15 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			P createdJpa = dao.create(transaction.getManager(), mappedJpa, hu.getWriteTenantIdsFrom(ctx));
 			J r = objectMapper.map(jsonType, createdJpa);
 
-			r = extensions.runPostInsert(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), json,
-					mappedJpa, createdJpa, r, executorService);
+			AsyncExtensionContext asyncCtx = makeAsyncExtensionContextFor(ctx);
+			// Async post hooks are submitted only after the commit, so they see the write.
+			Runnable asyncDispatch = extensions.postInsertAsyncDispatch(asyncCtx, json, mappedJpa, createdJpa, r,
+					executorService);
+			r = extensions.runPostInsert(ctx, asyncCtx, transaction.getManager(), json, mappedJpa, createdJpa, r,
+					executorService);
 
 			transaction.end();
+			asyncDispatch.run();
 			ctx.attribute(Attribute.RESPONSE_OBJECT, r);
 
 		} catch (JsonProcessingException | JsonMappingException e) {
@@ -185,6 +190,7 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 	private void fullUpdate(final Context ctx) throws IOException {
 		DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
 		P jpa = hu.getJpaById(ctx, transaction.getManager(), dao);
+		Runnable asyncDispatch = null;
 		try {
 			P detachedJpa = objectMapper.map(jpaType, jpa);
 			J json = jsonMapper.fromStringTo(jsonType, ctx.attribute(Attribute.REQUEST_BODY));
@@ -199,8 +205,12 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			P persistedJpa = dao.update(transaction.getManager(), mappedJpa, writeTenantIdsOf(ctx));
 
 			J r = objectMapper.map(jsonType, persistedJpa);
-			r = extensions.runPostModify(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), jpa.getId(),
-					json, detachedJpa, mappedJpa, persistedJpa, r, executorService);
+			AsyncExtensionContext asyncCtx = makeAsyncExtensionContextFor(ctx);
+			// Async post hooks are submitted only after the commit, so they see the write.
+			asyncDispatch = extensions.postModifyAsyncDispatch(asyncCtx, jpa.getId(), json, detachedJpa, mappedJpa,
+					persistedJpa, r, executorService);
+			r = extensions.runPostModify(ctx, asyncCtx, transaction.getManager(), jpa.getId(), json, detachedJpa,
+					mappedJpa, persistedJpa, r, executorService);
 
 			ctx.attribute(Attribute.RESPONSE_OBJECT, r);
 
@@ -208,6 +218,9 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			throw new BadRequestException();
 		} finally {
 			transaction.end();
+			// Also for a response a sync hook cancelled: the write is committed anyway.
+			if (asyncDispatch != null)
+				asyncDispatch.run();
 		}
 	}
 
@@ -215,6 +228,7 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 		ctx.attribute(Attribute.RESPONSE_OBJECT, null);
 		Long id = hu.checkAndGetId(ctx);
 		DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
+		Runnable asyncDispatch = null;
 		try {
 			P jpa = dao.getById(transaction.getManager(), id, hu.getReadTenantIdsFrom(ctx));
 			if (jpa == null)
@@ -227,10 +241,15 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 					executorService);
 			dao.delete(transaction.getManager(), id, writeTenantIds);
 			ctx.status(204);
-			extensions.runPostDelete(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), id, jpa,
-					executorService);
+			AsyncExtensionContext asyncCtx = makeAsyncExtensionContextFor(ctx);
+			// Async post hooks are submitted only after the commit, so they see the write.
+			asyncDispatch = extensions.postDeleteAsyncDispatch(asyncCtx, id, jpa, executorService);
+			extensions.runPostDelete(ctx, asyncCtx, transaction.getManager(), id, jpa, executorService);
 		} finally {
 			transaction.end();
+			// Also for a response a sync hook cancelled: the write is committed anyway.
+			if (asyncDispatch != null)
+				asyncDispatch.run();
 		}
 	}
 

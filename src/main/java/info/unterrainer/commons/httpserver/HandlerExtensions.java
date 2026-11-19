@@ -96,12 +96,31 @@ public class HandlerExtensions<P extends BasicJpa, J extends BasicJson, E> {
 		return result;
 	}
 
+	/**
+	 * Prepares the submission of the {@link PostInsertAsync} hooks without
+	 * submitting them yet. Run the returned {@link Runnable} after the transaction
+	 * of the write has been committed, so a hook reading through its own
+	 * connection sees the new record.
+	 *
+	 * @return a {@link Runnable} that hands every {@link PostInsertAsync} hook to
+	 *         the executor (does nothing when there are none)
+	 */
+	public Runnable postInsertAsyncDispatch(final AsyncExtensionContext asyncCtx, final J receivedJson,
+			final P mappedJpa, final P createdJpa, final J response, final ExecutorService executorService) {
+		return () -> {
+			for (PostInsertAsync<P, J> h : postInsertAsync())
+				executorService.execute(() -> h.handle(asyncCtx, receivedJson, mappedJpa, createdJpa, response));
+		};
+	}
+
+	/**
+	 * Runs the {@link PostInsertSync} hooks inside the transaction. The
+	 * {@link PostInsertAsync} hooks are not submitted here; see
+	 * {@link #postInsertAsyncDispatch(AsyncExtensionContext, BasicJson, BasicJpa, BasicJpa, BasicJson, ExecutorService)}.
+	 */
 	public J runPostInsert(final Context ctx, final AsyncExtensionContext asyncCtx, final E entityManager,
 			final J receivedJson, final P mappedJpa, final P createdJpa, final J response,
 			final ExecutorService executorService) {
-		for (PostInsertAsync<P, J> h : postInsertAsync())
-			executorService.execute(() -> h.handle(asyncCtx, receivedJson, mappedJpa, createdJpa, response));
-
 		J result = response;
 		for (PostInsertSync<P, J, E> h : postInsertSync()) {
 			result = h.handle(ctx, entityManager, receivedJson, mappedJpa, createdJpa, response);
@@ -126,13 +145,33 @@ public class HandlerExtensions<P extends BasicJpa, J extends BasicJson, E> {
 		return result;
 	}
 
+	/**
+	 * Prepares the submission of the {@link PostModifyAsync} hooks without
+	 * submitting them yet. Run the returned {@link Runnable} after the transaction
+	 * of the write has been committed, so a hook reading through its own
+	 * connection sees the modified record.
+	 *
+	 * @return a {@link Runnable} that hands every {@link PostModifyAsync} hook to
+	 *         the executor (does nothing when there are none)
+	 */
+	public Runnable postModifyAsyncDispatch(final AsyncExtensionContext asyncCtx, final Long receivedId,
+			final J receivedJson, final P readJpa, final P mappedJpa, final P persistedJpa, final J response,
+			final ExecutorService executorService) {
+		return () -> {
+			for (PostModifyAsync<P, J> h : postModifyAsync())
+				executorService.execute(
+						() -> h.handle(asyncCtx, receivedId, receivedJson, readJpa, mappedJpa, persistedJpa, response));
+		};
+	}
+
+	/**
+	 * Runs the {@link PostModifySync} hooks inside the transaction. The
+	 * {@link PostModifyAsync} hooks are not submitted here; see
+	 * {@link #postModifyAsyncDispatch(AsyncExtensionContext, Long, BasicJson, BasicJpa, BasicJpa, BasicJpa, BasicJson, ExecutorService)}.
+	 */
 	public J runPostModify(final Context ctx, final AsyncExtensionContext asyncCtx, final E entityManager,
 			final Long receivedId, final J receivedJson, final P readJpa, final P mappedJpa, final P persistedJpa,
 			final J response, final ExecutorService executorService) {
-		for (PostModifyAsync<P, J> h : postModifyAsync())
-			executorService.execute(
-					() -> h.handle(asyncCtx, receivedId, receivedJson, readJpa, mappedJpa, persistedJpa, response));
-
 		J result = response;
 		for (PostModifySync<P, J, E> h : postModifySync()) {
 			result = h.handle(ctx, entityManager, receivedId, receivedJson, readJpa, mappedJpa, persistedJpa, response);
@@ -156,11 +195,30 @@ public class HandlerExtensions<P extends BasicJpa, J extends BasicJson, E> {
 		return result;
 	}
 
+	/**
+	 * Prepares the submission of the {@link PostDeleteAsync} hooks without
+	 * submitting them yet. Run the returned {@link Runnable} after the transaction
+	 * of the write has been committed, so a hook reading through its own
+	 * connection no longer sees the deleted record.
+	 *
+	 * @return a {@link Runnable} that hands every {@link PostDeleteAsync} hook to
+	 *         the executor (does nothing when there are none)
+	 */
+	public Runnable postDeleteAsyncDispatch(final AsyncExtensionContext asyncCtx, final Long receivedId,
+			final P deletedJpa, final ExecutorService executorService) {
+		return () -> {
+			for (PostDeleteAsync<P> h : postDeleteAsync())
+				executorService.execute(() -> h.handle(asyncCtx, receivedId, deletedJpa));
+		};
+	}
+
+	/**
+	 * Runs the {@link PostDeleteSync} hooks inside the transaction. The
+	 * {@link PostDeleteAsync} hooks are not submitted here; see
+	 * {@link #postDeleteAsyncDispatch(AsyncExtensionContext, Long, BasicJpa, ExecutorService)}.
+	 */
 	public void runPostDelete(final Context ctx, final AsyncExtensionContext asyncCtx, final E entityManager,
 			final Long receivedId, final P deletedJpa, final ExecutorService executorService) {
-		for (PostDeleteAsync<P> h : postDeleteAsync())
-			executorService.execute(() -> h.handle(asyncCtx, receivedId, deletedJpa));
-
 		for (PostDeleteSync<P, E> h : postDeleteSync())
 			if (!h.handle(ctx, entityManager, receivedId, deletedJpa))
 				throw new GracefulCancelationException();
