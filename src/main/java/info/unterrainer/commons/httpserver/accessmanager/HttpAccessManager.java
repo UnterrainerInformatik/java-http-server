@@ -114,6 +114,17 @@ public class HttpAccessManager implements AccessManager {
 			if (permittedRoles.isEmpty() || permittedRoles.contains(DefaultRole.OPEN) && permittedRoles.size() == 1)
 				return;
 
+			if (isTokenless(ctx)) {
+				TokenlessAccessInterceptor tokenlessAccessInterceptor = ((HttpServer) ctx
+						.attribute(Attribute.JAVALIN_SERVER)).getTokenlessAccessInterceptor();
+				if (tokenlessAccessInterceptor != null) {
+					if (tokenlessAccessInterceptor.grant(ctx, permittedRoles))
+						return;
+					setTokenRejectionReason(ctx, "No bearer token, and tokenless access was declined.");
+					throw new UnauthorizedException();
+				}
+			}
+
 			if (tokenVerifier == null)
 				throw new UnauthorizedException();
 
@@ -140,6 +151,11 @@ public class HttpAccessManager implements AccessManager {
 			log.error("Error checking token.", e);
 			throw e;
 		}
+	}
+
+	private boolean isTokenless(final Context ctx) {
+		String authorizationHeader = ctx.header(HttpHeader.AUTHORIZATION.asString());
+		return authorizationHeader == null || authorizationHeader.isBlank();
 	}
 
 	private boolean hasPermittedRole(final Context ctx, final Set<Role> permittedRoles) {

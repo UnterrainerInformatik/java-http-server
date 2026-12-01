@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import info.unterrainer.commons.httpserver.accessmanager.HttpAccessManager;
+import info.unterrainer.commons.httpserver.accessmanager.TokenlessAccessInterceptor;
 import info.unterrainer.commons.httpserver.accessmanager.UserAccessInterceptor;
 import info.unterrainer.commons.httpserver.daos.CoreDaoProvider;
 import info.unterrainer.commons.httpserver.enums.Attribute;
@@ -68,6 +69,13 @@ public class HttpServer {
 	@Getter
 	@Setter
 	private UserAccessInterceptor userAccessInterceptor;
+	/**
+	 * Consulted by the access manager for a role-protected route only when the request carries no
+	 * {@code Authorization} header. See {@link TokenlessAccessInterceptor} for the contract.
+	 */
+	@Getter
+	@Setter
+	private TokenlessAccessInterceptor tokenlessAccessInterceptor;
 	@Getter
 	@Setter
 	private List<String> enumLookupFqnForInterceptorParser;

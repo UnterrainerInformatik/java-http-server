@@ -188,6 +188,41 @@ Now you can use the resource reachable via '/users'.
 
 
 
+## Access Manager
+
+Every route is guarded by the `HttpAccessManager`. Routes registered with `RoleBuilder.open()` are reachable by anyone. Every other route (`RoleBuilder.authenticated()`, `RoleBuilder.named(...)`) needs a Keycloak bearer token in the `Authorization` header: the access manager verifies its signature against the realm's public key (`KEYCLOAK_HOST`, `KEYCLOAK_REALM`), its expiry, and the roles. A missing or unusable token answers `401`, a valid token without a permitted role `403`. The reason for a rejected token is stored in the context attribute `Attribute.KEYCLOAK_TOKEN_REJECTION_REASON`, so an after-handler can log it.
+
+### User-Access-Interceptor
+
+`server.setUserAccessInterceptor((ctx, token, userData) -> ...)` is called for every request that carries a readable token, before the token is verified. Use it to enrich the context with user data of your own.
+
+### Tokenless-Access-Interceptor
+
+Some callers (machine senders) cannot do OAuth at all. For them, a server can register a fallback authentication of its own choosing:
+
+```java
+server.setTokenlessAccessInterceptor((ctx, permittedRoles) -> {
+    if (!ctx.path().equals("/values/bulk"))
+        return false;                          // not mine: the usual 401 follows
+    Sender sender = senders.byKey(ctx.header("X-Api-Key"));
+    if (sender == null)
+        throw new ForbiddenException();        // mine, but wrong: answered with 403
+    ctx.attribute("sender", sender);           // visible to the handler
+    return true;                               // granted: the role check is skipped
+});
+```
+
+The contract:
+
+- It is consulted **only** for a route that declares roles, and **only** when the request has no `Authorization` header (or a blank one). Open routes never call it.
+- A request that carries an `Authorization` header is checked exactly as before and never reaches the interceptor, not even when its token is unreadable, invalid, expired or lacks the role. A broken token never falls back to the alternative scheme.
+- `true` grants access and skips the role check, so the interceptor is fully responsible for authorization. Restrict it by path and by credential, as a grant opens the route.
+- `false` declines: the request is answered with `401`, and the rejection reason is "No bearer token, and tokenless access was declined.".
+- A thrown `HttpException` (e.g. `ForbiddenException`) propagates unchanged and sets the status.
+- Without a registered interceptor nothing changes.
+
+
+
 ## URL Schema
 
 The server uses an all-plural schema, meaning that the resource name is the plural of the word for it.
