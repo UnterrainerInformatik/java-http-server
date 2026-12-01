@@ -19,7 +19,7 @@
       throw → its status, Authorization header present → hook not called, no hook → 401, open route → hook not
       called); verify `mvn test` is green
 - [x] 3.2 Document the hook in `README.md` (access manager section); verify the section exists
-- [ ] 3.3 Commit and push to master, verify the pipeline is green and the new version is on Reposilite; note the
+- [x] 3.3 Commit and push to master, verify the pipeline is green and the new version is on Reposilite; note the
       version for the elite-server follow-up change
 
 ## Notes from apply
@@ -31,3 +31,5 @@
   checked against real signatures without Keycloak.
 - The suite's 4 pre-existing errors (`HttpServerTests` and `ObjectMapperMappingTests` need a database,
   `RawBodyStreamingE2ETests` needs a free port 8080) are unchanged; the pipeline skips tests.
+- Released as `http-server` **1.0.12** (pipeline green, jar and pom uploaded to Reposilite). The elite-server is
+  still on `1.0.10`; its follow-up change bumps to `1.0.12`.
