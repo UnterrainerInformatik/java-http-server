@@ -25,6 +25,17 @@ public class JpqlTransaction implements DaoTransaction<EntityManager> {
 	}
 
 	@Override
+	public void rollback() {
+		try {
+			if (em.getTransaction().isActive())
+				em.getTransaction().rollback();
+		} finally {
+			if (em.isOpen())
+				em.close();
+		}
+	}
+
+	@Override
 	public EntityManager getManager() {
 		return em;
 	}

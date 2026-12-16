@@ -29,4 +29,25 @@
 
 		</properties>
 	</persistence-unit>
+
+	<!-- In-memory database with a tiny pool, so a test notices leaked connections. -->
+	<persistence-unit name="h2-small-pool" transaction-type="RESOURCE_LOCAL">
+		<provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+
+		<class>info.unterrainer.commons.httpserver.scripts.jpas.TestJpa</class>
+		<class>info.unterrainer.commons.rdbutils.entities.BasicJpa</class>
+		<class>info.unterrainer.commons.rdbutils.converters.LocalDateTimeConverter</class>
+		<exclude-unlisted-classes>true</exclude-unlisted-classes>
+
+		<properties>
+			<property name="jakarta.persistence.jdbc.driver" value="org.h2.Driver" />
+			<property name="jakarta.persistence.jdbc.url" value="jdbc:h2:mem:small-pool;DB_CLOSE_DELAY=-1" />
+			<property name="jakarta.persistence.jdbc.user" value="sa" />
+			<property name="jakarta.persistence.jdbc.password" value="" />
+			<property name="hibernate.hbm2ddl.auto" value="create" />
+			<property name="hibernate.c3p0.min_size" value="1" />
+			<property name="hibernate.c3p0.max_size" value="3" />
+			<property name="hibernate.c3p0.timeout" value="300" />
+		</properties>
+	</persistence-unit>
 </persistence>

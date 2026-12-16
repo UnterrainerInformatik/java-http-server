@@ -63,6 +63,13 @@
 			<artifactId>keycloak-core</artifactId>
 			<version>26.0.4</version>
 		</dependency>
+		<!-- A real connection pool for the transaction tests, without an external database. -->
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<version>2.4.240</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 </project>

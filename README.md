@@ -293,6 +293,17 @@ server.start();
 
 The throwing of an HttpException here stops the request-response-process returning the error-message for that exception including the correct status-code.
 
+#### Transactions
+
+Sync-extensions run inside the transaction of the request and get its `EntityManager`. What happens to that transaction when an extension throws, or cancels the request by returning `null` (`false` for `postDeleteSync`), depends on the request:
+
+| Request | Extension throws or cancels |
+|---|---|
+| `GET`, `POST` | Everything is rolled back, including what the extension itself has written. No async post-insert extension is run. |
+| `PUT`, `DELETE` | Everything written so far is committed. If a post-extension failed, the async post-extensions are run as well. |
+
+If an extension has to keep something it wrote in spite of a failing request, it needs a transaction of its own.
+
 
 
 ### Async-Extensions

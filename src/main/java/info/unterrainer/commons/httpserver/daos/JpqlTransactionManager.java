@@ -20,8 +20,17 @@ public class JpqlTransactionManager implements DaoTransactionManager<EntityManag
 		if (entityManagerFactorySupplier != null)
 			emf = entityManagerFactorySupplier.apply(ctx);
 		EntityManager em = emf.createEntityManager();
-		if (!em.getTransaction().isActive())
-			em.getTransaction().begin();
+		try {
+			if (!em.getTransaction().isActive())
+				em.getTransaction().begin();
+		} catch (Throwable t) {
+			try {
+				em.close();
+			} catch (Throwable closeFailure) {
+				t.addSuppressed(closeFailure);
+			}
+			throw t;
+		}
 		return new JpqlTransaction(em);
 	}
 }

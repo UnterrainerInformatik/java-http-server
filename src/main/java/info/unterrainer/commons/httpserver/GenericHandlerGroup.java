@@ -107,11 +107,16 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 
 	private void getEntry(final Context ctx) {
 		DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
-
-		P jpa = hu.getJpaById(ctx, transaction.getManager(), dao);
-		J json = objectMapper.map(jsonType, jpa);
-		json = extensions.runPostGetSingle(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(),
-				jpa.getId(), jpa, json, executorService);
+		J json;
+		try {
+			P jpa = hu.getJpaById(ctx, transaction.getManager(), dao);
+			json = objectMapper.map(jsonType, jpa);
+			json = extensions.runPostGetSingle(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(),
+					jpa.getId(), jpa, json, executorService);
+		} catch (Throwable t) {
+			rollback(transaction, t);
+			throw t;
+		}
 
 		transaction.end();
 		ctx.attribute(Attribute.RESPONSE_OBJECT, json);
@@ -142,18 +147,23 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			}
 
 		DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
-
-		ListJson<P> bList = dao.getList(transaction.getManager(), offset, size, interceptorResult.getSelectClause(),
-				interceptorResult.getJoinClause(), interceptorResult.getWhereClause(), interceptorResult.getParams(),
-				interceptorResult.getOrderByClause(), hu.getReadTenantIdsFrom(ctx));
 		ListJson<J> jList = new ListJson<>();
-		for (P entry : bList.getEntries())
-			jList.getEntries().add(objectMapper.map(jsonType, entry));
+		try {
+			ListJson<P> bList = dao.getList(transaction.getManager(), offset, size, interceptorResult.getSelectClause(),
+					interceptorResult.getJoinClause(), interceptorResult.getWhereClause(),
+					interceptorResult.getParams(), interceptorResult.getOrderByClause(), hu.getReadTenantIdsFrom(ctx));
+			for (P entry : bList.getEntries())
+				jList.getEntries().add(objectMapper.map(jsonType, entry));
 
-		hu.setPaginationParamsFor(jList, offset, size, bList.getCount(), interceptorResult.getPartOfQueryString(), ctx);
+			hu.setPaginationParamsFor(jList, offset, size, bList.getCount(), interceptorResult.getPartOfQueryString(),
+					ctx);
 
-		jList = extensions.runPostGetList(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), size,
-				offset, bList, jList, executorService);
+			jList = extensions.runPostGetList(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), size,
+					offset, bList, jList, executorService);
+		} catch (Throwable t) {
+			rollback(transaction, t);
+			throw t;
+		}
 
 		transaction.end();
 		ctx.attribute(Attribute.RESPONSE_OBJECT, jList);
@@ -165,18 +175,25 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			J json = jsonMapper.fromStringTo(jsonType, b);
 			P mappedJpa = objectMapper.map(jpaType, json);
 			DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
+			Runnable asyncDispatch;
+			J r;
+			try {
+				mappedJpa = extensions.runPreInsert(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(),
+						json, mappedJpa, executorService);
+				P createdJpa = dao.create(transaction.getManager(), mappedJpa, hu.getWriteTenantIdsFrom(ctx));
+				r = objectMapper.map(jsonType, createdJpa);
 
-			mappedJpa = extensions.runPreInsert(ctx, makeAsyncExtensionContextFor(ctx), transaction.getManager(), json,
-					mappedJpa, executorService);
-			P createdJpa = dao.create(transaction.getManager(), mappedJpa, hu.getWriteTenantIdsFrom(ctx));
-			J r = objectMapper.map(jsonType, createdJpa);
-
-			AsyncExtensionContext asyncCtx = makeAsyncExtensionContextFor(ctx);
-			// Async post hooks are submitted only after the commit, so they see the write.
-			Runnable asyncDispatch = extensions.postInsertAsyncDispatch(asyncCtx, json, mappedJpa, createdJpa, r,
-					executorService);
-			r = extensions.runPostInsert(ctx, asyncCtx, transaction.getManager(), json, mappedJpa, createdJpa, r,
-					executorService);
+				AsyncExtensionContext asyncCtx = makeAsyncExtensionContextFor(ctx);
+				// Async post hooks are submitted only after the commit, so they see the write.
+				asyncDispatch = extensions.postInsertAsyncDispatch(asyncCtx, json, mappedJpa, createdJpa, r,
+						executorService);
+				r = extensions.runPostInsert(ctx, asyncCtx, transaction.getManager(), json, mappedJpa, createdJpa, r,
+						executorService);
+			} catch (Throwable t) {
+				// Also for a request a sync hook cancelled: a POST that did not succeed commits nothing.
+				rollback(transaction, t);
+				throw t;
+			}
 
 			transaction.end();
 			asyncDispatch.run();
@@ -189,7 +206,13 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 
 	private void fullUpdate(final Context ctx) throws IOException {
 		DaoTransaction<E> transaction = dao.getTransactionManager().beginTransaction(ctx);
-		P jpa = hu.getJpaById(ctx, transaction.getManager(), dao);
+		P jpa;
+		try {
+			jpa = hu.getJpaById(ctx, transaction.getManager(), dao);
+		} catch (Throwable t) {
+			rollback(transaction, t);
+			throw t;
+		}
 		Runnable asyncDispatch = null;
 		try {
 			P detachedJpa = objectMapper.map(jpaType, jpa);
@@ -250,6 +273,18 @@ public class GenericHandlerGroup<P extends BasicJpa, J extends BasicJson, E> imp
 			// Also for a response a sync hook cancelled: the write is committed anyway.
 			if (asyncDispatch != null)
 				asyncDispatch.run();
+		}
+	}
+
+	/**
+	 * Rolls back the transaction of a failed request. A failure while doing so is
+	 * attached to the original one, so it never hides it.
+	 */
+	private void rollback(final DaoTransaction<E> transaction, final Throwable cause) {
+		try {
+			transaction.rollback();
+		} catch (Throwable t) {
+			cause.addSuppressed(t);
 		}
 	}
 
