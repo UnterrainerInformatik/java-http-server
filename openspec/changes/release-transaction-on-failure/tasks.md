@@ -31,9 +31,9 @@
 - [x] 4.2 Run `mvn test` and compare with the baseline at `dfd7496`: 51 tests, 3 errors (`HttpServerTests` needs a
       database; 2 in `ObjectMapperMappingTests`, "Error creating mapper"). `RawBodyStreamingE2ETests` also fails when port
       8080 is in use
-- [ ] 4.3 After Gerald's go-ahead, commit and push to master (no `#minor`); verify that the pipeline is green and the new
+- [x] 4.3 After Gerald's go-ahead, commit and push to master (no `#minor`); verify that the pipeline is green and the new
       version resolves from Reposilite
-- [ ] 4.4 Report the version to the java-overmind-server session, and update
+- [x] 4.4 Report the version to the java-overmind-server session, and update
       `reference_generic_insert_hook_transaction_leak.md` in the elite-server's `ai/memory` with the fixing version
 
 ## Notes from apply
@@ -47,3 +47,4 @@
 - The first release run (1.0.13) failed before the upload: the release profile rejects unused declared dependencies, and
   H2 is only loaded by name. It is now on the ignore list in `pom.xml`. To check this before a push, run
   `mvn verify -Prelease -Dmaven.test.skip=true`; a plain `mvn test` does not.
+- Released as `http-server` **1.0.14** (pipeline green, resolves from Reposilite). 1.0.13 exists only as a tag.
