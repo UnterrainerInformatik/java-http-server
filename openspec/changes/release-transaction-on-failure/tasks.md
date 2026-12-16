@@ -44,3 +44,6 @@
 - The fakes moved from `PostWriteHookOrderTests` to `HandlerGroupTestBase`; its 8 tests are unchanged and pass.
 - The H2 persistence unit uses `create`, not `create-drop`: dropping the schema needs a connection, so with a leak the
   teardown would hang instead of the test failing.
+- The first release run (1.0.13) failed before the upload: the release profile rejects unused declared dependencies, and
+  H2 is only loaded by name. It is now on the ignore list in `pom.xml`. To check this before a push, run
+  `mvn verify -Prelease -Dmaven.test.skip=true`; a plain `mvn test` does not.
