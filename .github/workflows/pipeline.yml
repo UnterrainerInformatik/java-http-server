@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - 'master'
+    paths-ignore:
+      - '.claude/**'
   workflow_dispatch:
 
 jobs:
